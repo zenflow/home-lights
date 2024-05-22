@@ -1,40 +1,139 @@
-const patterns = [
-    {
-        id: 'smooth-jazz',
-        name: 'Smooth Jazz',
-        active: false,
-        handler: () => {
-            console.log('Activated pattern "Smooth Jazz"')
-        }
-    },
-    {
-        id: 'hard-rock',
-        name: 'Hard Rock',
-        active: false,
-        handler: () => {
-            console.log('Activated pattern "Hard Rock"')
+// TODO: separate service
+import type {Bulb, LightState} from "tplink-smarthome-api";
+import smarthomeapi from 'tplink-smarthome-api'
+const EXPECTED_BULB_COUNT = 2
+let _bulbs: Bulb[] | null = null
+async function getBulbs() {
+    if (_bulbs) {
+        return _bulbs
+    }
+    console.log('Discovering bulbs...')
+    const client = new smarthomeapi.Client();
+    const bulbs: Bulb[] = []
+    client.startDiscovery({deviceTypes: ['bulb']})
+    client.on('device-new', (device) => {
+        bulbs.push(device as Bulb)
+        console.log(`Found bulb "${device.alias}" (${bulbs.length}/${EXPECTED_BULB_COUNT})`)
+    })
+    // await sleep(500)
+    await new Promise(resolve => {
+        client.on('device-new', (device) => {
+            if (bulbs.length >= EXPECTED_BULB_COUNT) resolve(undefined)
+        })
+    })
+    client.stopDiscovery()
+    bulbs.sort((a, b) => a.alias.localeCompare(b.alias)).reverse()
+    console.log('Done discovering bulbs')
+    return bulbs
+}
+getBulbs().catch(() => {
+    console.error('Failed to discover bulbs')
+    process.exit(1)
+})
+
+abstract class Pattern {
+    active = false
+    tick: number = 0 // subclass can read this
+    lightStates: LightState[] = [] // subclass should mutate this
+    tickInterval: number = 1000 // subclass should mutate this
+    constructor(private bulbs: Bulb[]) {}
+    async activate() {
+        this.active = true
+        this.lightStates = await Promise.all(this.bulbs.map(bulb => bulb.lighting.getLightState()))
+        this.onInit()
+        await Promise.all(this.bulbs.map((bulb, i) => bulb.lighting.setLightState(this.lightStates[i])))
+        void this.loop()
+    }
+    private async loop () {
+        while (true) {
+            await new Promise(resolve => setTimeout(resolve, this.tickInterval))
+            if (!this.active) {
+                break
+            }
+            this.onTick()
+            await Promise.all(this.bulbs.map((bulb, i) => bulb.lighting.setLightState(this.lightStates[i])))
+            this.tick++
         }
     }
+    deactivate() {
+        this.active = false
+    }
+    abstract onInit(): void
+    abstract onTick(): void
+}
+
+class SmoothJazzPattern extends Pattern {
+    static id = 'smooth-jazz'
+    static name = 'Smooth Jazz'
+    onInit() {
+        this.tickInterval = 1000
+        this.lightStates = this.lightStates.map((lightState, i) => ({
+            hue: i * 90,
+            brightness: 100,
+            saturation: 100,
+            color_temp: 0,
+            transition_period: 1000
+        }))
+    }
+    onTick() {
+        this.lightStates = this.lightStates.map((lightState, i) => {
+            lightState.hue = (lightState.hue + 30) % 360
+            return lightState
+        })
+    }
+}
+
+class HardRockPattern extends Pattern {
+    static id = 'hard-rock'
+    static name = 'Hard Rock'
+    onInit() {
+        this.tickInterval = 250
+        this.lightStates = this.lightStates.map((lightState, i) => ({
+            hue: i * 90,
+            brightness: 100,
+            saturation: 100,
+            color_temp: 0,
+            transition_period: 0,
+        }))
+    }
+    onTick() {
+        this.lightStates.reverse()
+        this.lightStates = this.lightStates.map((lightState, i) => {
+            lightState.hue = (lightState.hue + 30) % 360
+            return lightState
+        })
+    }
+}
+
+const patterns = [
+    SmoothJazzPattern,
+    HardRockPattern,
 ]
+
+let activePattern: Pattern | null = null
 
 export class PatternsService {
     static getPatterns() {
-        return patterns.map(({id, name, active}) => ({id, name, active}))
+        return patterns.map(pattern => {
+            return {
+                id: pattern.id,
+                name: pattern.name,
+                active: activePattern instanceof pattern
+            }
+        })
     }
-    static activatePattern(id: string) {
+    static async activatePattern(id: string) {
         const pattern = patterns.find(p => p.id === id)
         if (!pattern) {
             throw new Error(`Pattern "${id}" not found`)
         }
-        for (const p of patterns) {
-            p.active = false
-        }
-        pattern.active = true
-        pattern.handler()
+        activePattern?.deactivate()
+        // TODO: clean up semantics
+        activePattern = new pattern(await getBulbs())
+        await activePattern.activate()
     }
-    static deactivatePattern() {
-        for (const p of patterns) {
-            p.active = false
-        }
+    static async deactivatePattern() {
+        activePattern?.deactivate()
+        activePattern = null
     }
 }

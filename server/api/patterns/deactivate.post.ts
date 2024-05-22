@@ -1,5 +1,5 @@
 import {PatternsService} from "~/services/patterns";
 
-export default defineEventHandler((event) => {
-    PatternsService.deactivatePattern()
+export default defineEventHandler(async (event) => {
+    await PatternsService.deactivatePattern()
 })
