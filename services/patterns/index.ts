@@ -1,4 +1,5 @@
 // TODO: separate service
+// TODO: how to have a single instance of the service, not one per api endpoint?
 import type {Bulb, LightState} from "tplink-smarthome-api";
 import smarthomeapi from 'tplink-smarthome-api'
 const EXPECTED_BULB_COUNT = 2
@@ -41,7 +42,7 @@ abstract class Pattern {
         this.active = true
         this.lightStates = await Promise.all(this.bulbs.map(bulb => bulb.lighting.getLightState()))
         this.onInit()
-        await Promise.all(this.bulbs.map((bulb, i) => bulb.lighting.setLightState(this.lightStates[i])))
+        this.bulbs.forEach(((bulb, i) => bulb.lighting.setLightState(this.lightStates[i])))
         void this.loop()
     }
     private async loop () {
@@ -51,7 +52,7 @@ abstract class Pattern {
                 break
             }
             this.onTick()
-            await Promise.all(this.bulbs.map((bulb, i) => bulb.lighting.setLightState(this.lightStates[i])))
+            this.bulbs.forEach(((bulb, i) => bulb.lighting.setLightState(this.lightStates[i])))
             this.tick++
         }
     }
@@ -89,7 +90,7 @@ class HardRockPattern extends Pattern {
     onInit() {
         this.tickInterval = 250
         this.lightStates = this.lightStates.map((lightState, i) => ({
-            hue: i * 90,
+            hue: i * 180,
             brightness: 100,
             saturation: 100,
             color_temp: 0,
@@ -99,15 +100,34 @@ class HardRockPattern extends Pattern {
     onTick() {
         this.lightStates.reverse()
         this.lightStates = this.lightStates.map((lightState, i) => {
-            lightState.hue = (lightState.hue + 30) % 360
+            lightState.hue = (lightState.hue + 3) % 360
             return lightState
         })
+    }
+}
+
+class PoliceSirenPattern extends Pattern {
+    static id = 'police-siren'
+    static name = 'Police Siren'
+    onInit() {
+        this.tickInterval = 250
+        this.lightStates = this.lightStates.map((lightState, i) => ({
+            hue: i * 210,
+            brightness: 100,
+            saturation: 100,
+            color_temp: 0,
+            transition_period: 0,
+        }))
+    }
+    onTick() {
+        this.lightStates.reverse()
     }
 }
 
 const patterns = [
     SmoothJazzPattern,
     HardRockPattern,
+    PoliceSirenPattern,
 ]
 
 let activePattern: Pattern | null = null
