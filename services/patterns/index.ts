@@ -1,5 +1,4 @@
 // TODO: separate service
-// TODO: how to have a single instance of the service, not one per api endpoint?
 import type {Bulb, LightState} from "tplink-smarthome-api";
 import smarthomeapi from 'tplink-smarthome-api'
 const EXPECTED_BULB_COUNT = 2
@@ -12,19 +11,19 @@ async function getBulbs() {
     const client = new smarthomeapi.Client();
     const bulbs: Bulb[] = []
     client.startDiscovery({deviceTypes: ['bulb']})
-    client.on('device-new', (device) => {
-        bulbs.push(device as Bulb)
-        console.log(`Found bulb "${device.alias}" (${bulbs.length}/${EXPECTED_BULB_COUNT})`)
-    })
-    // await sleep(500)
     await new Promise(resolve => {
         client.on('device-new', (device) => {
-            if (bulbs.length >= EXPECTED_BULB_COUNT) resolve(undefined)
+            bulbs.push(device as Bulb)
+            console.log(`Found bulb "${device.alias}" (${bulbs.length}/${EXPECTED_BULB_COUNT})`)
+            if (bulbs.length >= EXPECTED_BULB_COUNT) {
+                resolve(undefined)
+            }
         })
     })
     client.stopDiscovery()
     bulbs.sort((a, b) => a.alias.localeCompare(b.alias)).reverse()
     console.log('Done discovering bulbs')
+    _bulbs = bulbs
     return bulbs
 }
 getBulbs().catch(() => {
@@ -78,7 +77,28 @@ class SmoothJazzPattern extends Pattern {
     }
     onTick() {
         this.lightStates = this.lightStates.map((lightState, i) => {
-            lightState.hue = (lightState.hue + 30) % 360
+            lightState.hue = (lightState.hue! + 30) % 360
+            return lightState
+        })
+    }
+}
+
+class FunkyJazzPattern extends Pattern {
+    static id = 'funky-jazz'
+    static name = 'Funky Jazz'
+    onInit() {
+        this.tickInterval = 800
+        this.lightStates = this.lightStates.map((lightState, i) => ({
+            hue: i * 90,
+            brightness: 100,
+            saturation: 100,
+            color_temp: 0,
+            transition_period: 400
+        }))
+    }
+    onTick() {
+        this.lightStates = this.lightStates.map((lightState, i) => {
+            lightState.hue = (lightState.hue! + 30) % 360
             return lightState
         })
     }
@@ -100,7 +120,7 @@ class HardRockPattern extends Pattern {
     onTick() {
         this.lightStates.reverse()
         this.lightStates = this.lightStates.map((lightState, i) => {
-            lightState.hue = (lightState.hue + 3) % 360
+            lightState.hue = (lightState.hue! + 3) % 360
             return lightState
         })
     }
@@ -112,7 +132,7 @@ class PoliceSirenPattern extends Pattern {
     onInit() {
         this.tickInterval = 250
         this.lightStates = this.lightStates.map((lightState, i) => ({
-            hue: i * 210,
+            hue: i % 2 === 0 ? 0 : 210,
             brightness: 100,
             saturation: 100,
             color_temp: 0,
@@ -126,6 +146,7 @@ class PoliceSirenPattern extends Pattern {
 
 const patterns = [
     SmoothJazzPattern,
+    FunkyJazzPattern,
     HardRockPattern,
     PoliceSirenPattern,
 ]

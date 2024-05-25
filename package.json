@@ -8,12 +8,17 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "start": "node .output/server/index.mjs"
+    "start": "node .output/server/index.mjs",
+    "start-public": "concurrently \"node .output/server/index.mjs\" \"lt --port 3000 --subdomain matts-house\""
   },
   "dependencies": {
     "nuxt": "^3.11.2",
     "tplink-smarthome-api": "^5.0.0",
     "vue": "^3.4.27",
     "vue-router": "^4.3.2"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "localtunnel": "^2.0.2"
   }
 }

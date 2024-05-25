@@ -14,7 +14,8 @@ async function deactivatePattern() {
 </script>
 
 <template>
-  <h1>Patterns</h1>
+  <h1>Lights</h1>
+  <h2>Patterns</h2>
   <ol>
     <li v-for="pattern in patterns.data.value" :key="pattern.id">
       <span :style="{ fontWeight: pattern.active ? 'bold' : 'normal' }">
@@ -28,5 +29,7 @@ async function deactivatePattern() {
 </template>
 
 <style scoped>
-
+li, button {
+  font-size: x-large;
+}
 </style>
