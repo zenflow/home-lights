@@ -1,33 +1,45 @@
 // TODO: separate service
+import * as os from 'os'
 import type {Bulb, LightState} from "tplink-smarthome-api";
 import smarthomeapi from 'tplink-smarthome-api'
+
 const EXPECTED_BULB_COUNT = 2
-let _bulbs: Bulb[] | null = null
-async function getBulbs() {
-    if (_bulbs) {
-        return _bulbs
-    }
-    console.log('Discovering bulbs...')
-    const client = new smarthomeapi.Client();
-    const bulbs: Bulb[] = []
-    client.startDiscovery({deviceTypes: ['bulb']})
-    await new Promise(resolve => {
+
+function getBulbInterfaceAddress() {
+
+}
+
+let bulbsPromise: Promise<Bulb[]> | null = null
+function getBulbs() {
+    return bulbsPromise ||= new Promise((resolve, reject) => {
+        console.log('Discovering bulbs...')
+        const client = new smarthomeapi.Client();
+        const bulbs: Bulb[] = []
+        const ifaces = Object.values(os.networkInterfaces()).flat() as os.NetworkInterfaceInfo[]
+        const iface = ifaces.find(i => i.address.startsWith('192.168.1.'))
+        if (!iface) return reject(new Error('No suitable network interface found'))
+        client.startDiscovery({
+            address: iface.address,
+            deviceTypes: ['bulb']
+        })
+        client.on('error', (error) => {
+            client.stopDiscovery()
+            reject(error)
+        })
         client.on('device-new', (device) => {
             bulbs.push(device as Bulb)
             console.log(`Found bulb "${device.alias}" (${bulbs.length}/${EXPECTED_BULB_COUNT})`)
             if (bulbs.length >= EXPECTED_BULB_COUNT) {
-                resolve(undefined)
+                client.stopDiscovery()
+                bulbs.sort((a, b) => a.alias.localeCompare(b.alias)).reverse()
+                console.log('Done discovering bulbs')
+                resolve(bulbs)
             }
         })
     })
-    client.stopDiscovery()
-    bulbs.sort((a, b) => a.alias.localeCompare(b.alias)).reverse()
-    console.log('Done discovering bulbs')
-    _bulbs = bulbs
-    return bulbs
 }
-getBulbs().catch(() => {
-    console.error('Failed to discover bulbs')
+getBulbs().catch(error => {
+    console.error('Failed to discover bulbs', error)
     process.exit(1)
 })
 
@@ -68,16 +80,17 @@ class SmoothJazzPattern extends Pattern {
     onInit() {
         this.tickInterval = 1000
         this.lightStates = this.lightStates.map((lightState, i) => ({
+            on_off: 1,
+            color_temp: 0,
             hue: i * 90,
             brightness: 100,
             saturation: 100,
-            color_temp: 0,
             transition_period: 1000
         }))
     }
     onTick() {
         this.lightStates = this.lightStates.map((lightState, i) => {
-            lightState.hue = (lightState.hue! + 30) % 360
+            lightState.hue = (lightState.hue! + 20) % 360
             return lightState
         })
     }
@@ -89,10 +102,11 @@ class FunkyJazzPattern extends Pattern {
     onInit() {
         this.tickInterval = 800
         this.lightStates = this.lightStates.map((lightState, i) => ({
+            on_off: 1,
+            color_temp: 0,
             hue: i * 90,
             brightness: 100,
             saturation: 100,
-            color_temp: 0,
             transition_period: 400
         }))
     }
@@ -110,10 +124,11 @@ class HardRockPattern extends Pattern {
     onInit() {
         this.tickInterval = 250
         this.lightStates = this.lightStates.map((lightState, i) => ({
+            on_off: 1,
+            color_temp: 0,
             hue: i * 180,
             brightness: 100,
             saturation: 100,
-            color_temp: 0,
             transition_period: 0,
         }))
     }
@@ -132,10 +147,11 @@ class PoliceSirenPattern extends Pattern {
     onInit() {
         this.tickInterval = 250
         this.lightStates = this.lightStates.map((lightState, i) => ({
+            on_off: 1,
+            color_temp: 0,
             hue: i % 2 === 0 ? 0 : 210,
             brightness: 100,
             saturation: 100,
-            color_temp: 0,
             transition_period: 0,
         }))
     }
@@ -169,7 +185,6 @@ export class PatternsService {
             throw new Error(`Pattern "${id}" not found`)
         }
         activePattern?.deactivate()
-        // TODO: clean up semantics
         activePattern = new pattern(await getBulbs())
         await activePattern.activate()
     }
